@@ -47,8 +47,9 @@ if [[ "$@" == *"-n"* ]] || [[ "$@" == *"--dry-run"* ]]; then
   exit 0
 fi
 
-if ! grep -qxF "Include \"config.ddev.d/*\"" ~/.ssh/config ; then
-  echo -e "\n# Added by ddev-sshd add-on on $(date -u "+%Y-%m-%d %H:%m")\nInclude \"config.ddev.d/*\"" >> ~/.ssh/config
+if [ ! -f ~/.ssh/config ] || ! grep -qxF "Include \"config.ddev.d/*\"" ~/.ssh/config ; then
+  # Prepend the include at the top of the config file
+  echo -e "# Added by ddev-sshd add-on on $(date -u "+%Y-%m-%d %H:%m")\nInclude \"config.ddev.d/*\"\n\n$(cat ~/.ssh/config 2>/dev/null)" > ~/.ssh/config
 fi
 
 mkdir -p ~/.ssh/config.ddev.d
