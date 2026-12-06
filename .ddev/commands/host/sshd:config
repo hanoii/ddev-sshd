@@ -6,7 +6,7 @@
 ## Example: ddev sshd:config
 ## Flags: [{"Name":"dry-run", "Shorthand":"n", "Usage":"Do nothing and output the config"}]
 
-port=$(~/.ddev/bin/docker-compose -f .ddev/.ddev-docker-compose-full.yaml port web 22)
+port=$(docker port "ddev-${DDEV_SITENAME}-web" 22 | head -n1)
 
 # The following template creates the proper string for SetEnv
 # It also removes TERM= so that the proper terminal can be sent through ssh
@@ -26,7 +26,7 @@ cat <<GO_TEMPLATE
 GO_TEMPLATE
 )
 
-setenv=$(docker inspect $(~/.ddev/bin/docker-compose -f .ddev/.ddev-docker-compose-full.yaml ps web -q) --format "$go_template")
+setenv=$(docker inspect "ddev-${DDEV_SITENAME}-web" --format "$go_template")
 
 config_filename=$DDEV_PROJECT
 config=$(
