@@ -6,11 +6,22 @@
 ## Example: ddev sshd:keys
 ## ExecRaw: true
 
-keys=$(ssh-add -L)
-if [ $? -ne 0 ]; then
+if ! keys=$(ssh-add -L); then
   echo -e "\033[0;33m[warning] No ssh keys found on agent, please run 'ddev auth ssh' to provide key authentication and run 'ddev sshd:keys' again.\033[0m"
   exit 0
 fi
 
-ssh-add -L >> ~/.ssh/authorized_keys
+# Since Docker Engine 29.6 (moby/moby#52892) every docker exec runs with umask
+# 0000, and sshd ignores an authorized_keys that others can write to.
+# See https://github.com/ddev/ddev/issues/8986
+mkdir -p ~/.ssh
+touch ~/.ssh/authorized_keys
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys
+
+# This runs on every 'ddev start', so add only the keys not there yet
+while read -r key; do
+  grep -qxF "$key" ~/.ssh/authorized_keys || echo "$key" >> ~/.ssh/authorized_keys
+done <<< "$keys"
+
 echo -e "\033[0;32m✔ SSH public keys added to ~/.ssh/authorized_keys inside the web container.\033[0m"
