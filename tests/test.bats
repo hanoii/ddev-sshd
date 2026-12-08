@@ -41,6 +41,67 @@ setup() {
 health_checks() {
   # Do something useful here that verifies the add-on
   ddev exec "echo | curl -s telnet://localhost:22" | grep SSH
+  sshd_config_checks
+  ssh_checks
+}
+
+sshd_config_checks() {
+  local port
+  port=$(docker port "ddev-${PROJNAME}-web" 22 | head -n1)
+  port=${port##*:}
+  run ddev sshd:config --dry-run
+  assert_success
+  refute_output --partial "error"
+  assert_line "Host ${PROJNAME}.ddev.site"
+  assert_line "  Port ${port}"
+  assert_output --regexp "SetEnv .*DDEV_PROJECT=\"${PROJNAME}\""
+  refute_output --regexp "SetEnv .*TERM="
+}
+
+# The full flow, without touching the host's own ~/.ssh or ssh agent: a
+# throwaway key authorized through sshd:keys, the ssh config written for real
+# under a HOME of the test's own, and an ssh connection made with them.
+ssh_checks() {
+  local key="${TESTDIR}/id_ed25519" # the project root, /var/www/html inside
+  local home="${TESTDIR}/home"
+
+  # sshd:keys reads the keys from an agent of the test's own rather than the
+  # shared ddev-ssh-agent. It runs on every 'ddev start', so it runs twice.
+  ssh-keygen -q -t ed25519 -N "" -C ddev-sshd-test -f "${key}"
+  run ddev exec '
+    eval "$(ssh-agent -s)" >/dev/null
+    ssh-add -q - < /var/www/html/id_ed25519
+    bash /mnt/ddev_config/commands/web/sshd:keys && bash /mnt/ddev_config/commands/web/sshd:keys
+    status=$?
+    ssh-agent -k >/dev/null
+    exit $status'
+  assert_success
+  run ddev exec 'stat -c %a ~/.ssh/authorized_keys; grep -c ddev-sshd-test ~/.ssh/authorized_keys'
+  assert_line --index 0 "600"
+  assert_line --index 1 "1"
+
+  # Run directly with the variables ddev gives it, since 'ddev sshd:config'
+  # would write to the real HOME. Twice, with a config already there.
+  mkdir -p "${home}/.ssh"
+  printf 'Host example\n  User example\n' > "${home}/.ssh/config"
+  local i
+  for i in 1 2; do
+    run env HOME="${home}" \
+      DDEV_SITENAME="${PROJNAME}" DDEV_PROJECT="${PROJNAME}" DDEV_HOSTNAME="${PROJNAME}.ddev.site" \
+      bash "${TESTDIR}/.ddev/commands/host/sshd:config"
+    assert_success
+  done
+  run grep -cxF 'Include "config.ddev.d/*"' "${home}/.ssh/config"
+  assert_output "1"
+  run grep -xF 'Host example' "${home}/.ssh/config"
+  assert_success
+  assert_file_exists "${home}/.ssh/config.ddev.d/${PROJNAME}"
+
+  run env -u SSH_AUTH_SOCK ssh -F "${home}/.ssh/config.ddev.d/${PROJNAME}" \
+    -i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes -o RequestTTY=no -o LogLevel=ERROR \
+    "${PROJNAME}.ddev.site" 'echo "${DDEV_PROJECT}:$(pwd)"'
+  assert_success
+  assert_output "${PROJNAME}:/var/www/html"
 }
 
 teardown() {
