@@ -43,6 +43,11 @@ health_checks() {
   ddev exec "echo | curl -s telnet://localhost:22" | grep SSH
   sshd_config_checks
   ssh_checks
+
+  # ddev start on a running project must leave sshd running (ddev/ddev#9233)
+  run ddev start -y
+  assert_success
+  ddev exec "echo | curl -s telnet://localhost:22" | grep SSH
 }
 
 sshd_config_checks() {

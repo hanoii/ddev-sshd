@@ -54,9 +54,10 @@ ddev sshd:config --dry-run
 
 ## Known issues
 
-Running `ddev start` on a project that is already running stops the ssh server.
-DDEV starts the add-on daemons only when it starts the container, and does not
-start them again in this case. Run `ddev restart` to bring it back.
+`ddev start` on a project that is already running warns
+`Unable to start web_extra_daemons`
+([ddev/ddev#9233](https://github.com/ddev/ddev/issues/9233)). The add-on starts
+the ssh server itself in a post-start hook, so the warning can be ignored.
 
 ## Install the dev version
 
