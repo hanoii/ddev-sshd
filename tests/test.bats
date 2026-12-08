@@ -84,13 +84,17 @@ ssh_checks() {
   # would write to the real HOME. Twice, with a config already there.
   mkdir -p "${home}/.ssh"
   printf 'Host example\n  User example\n' > "${home}/.ssh/config"
-  local i
-  for i in 1 2; do
-    run env HOME="${home}" \
-      DDEV_SITENAME="${PROJNAME}" DDEV_PROJECT="${PROJNAME}" DDEV_HOSTNAME="${PROJNAME}.ddev.site" \
-      bash "${TESTDIR}/.ddev/commands/host/sshd:config"
-    assert_success
-  done
+  local sshd_config=(env HOME="${home}"
+    DDEV_SITENAME="${PROJNAME}" DDEV_PROJECT="${PROJNAME}" DDEV_HOSTNAME="${PROJNAME}.ddev.site"
+    bash "${TESTDIR}/.ddev/commands/host/sshd:config")
+  run "${sshd_config[@]}"
+  assert_success
+  assert_output --partial 'Added Include "config.ddev.d/*" at the top of ~/.ssh/config'
+  assert_output --partial "Wrote ~/.ssh/config.ddev.d/${PROJNAME}: ssh ${PROJNAME}.ddev.site"
+  run "${sshd_config[@]}"
+  assert_success
+  refute_output --partial "Added Include"
+  assert_output --partial "~/.ssh/config.ddev.d/${PROJNAME} is up to date"
   run grep -cxF 'Include "config.ddev.d/*"' "${home}/.ssh/config"
   assert_output "1"
   run grep -xF 'Host example' "${home}/.ssh/config"
