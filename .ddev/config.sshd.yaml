@@ -6,4 +6,11 @@ web_extra_daemons:
     directory: "/run/sshd"
 hooks:
   post-start:
+    # 'ddev start' on a running project restarts supervisord and fails to start
+    # web_extra_daemons again, so start sshd if it is not running, once
+    # /start.sh has brought supervisord back (for at most 30 seconds).
+    # See https://github.com/ddev/ddev/issues/9233
+    - exec: |
+        timeout 30 sh -c 'until [ -S /var/run/supervisor/supervisor.sock ] && ! pgrep -f "^bash /start.sh" >/dev/null; do sleep 1; done'
+        supervisorctl status webextradaemons:ssh >/dev/null || supervisorctl start webextradaemons:ssh
     - exec-host: ddev sshd:keys
