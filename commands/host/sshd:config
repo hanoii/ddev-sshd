@@ -1,32 +1,35 @@
 #!/bin/bash
 
 ## #ddev-generated
-## Description: Configures your local ssh config tu connect to this project. You can add this to a post-start/exec-host hook.
+## Description: Configures your local ssh config to connect to this project. You can add this to a post-start/exec-host hook.
 ## Usage: sshd:config
 ## Example: ddev sshd:config
 ## Flags: [{"Name":"dry-run", "Shorthand":"n", "Usage":"Do nothing and output the config"}]
 
-port=$(docker port "ddev-${DDEV_SITENAME}-web" 22 | head -n1)
+container="ddev-${DDEV_SITENAME}-web"
+port=$(docker port "$container" 22 2>/dev/null | head -n1)
+port=${port##*:}
+if [ -z "$port" ]; then
+  echo -e "\033[0;31m[error] Could not find the host port for ssh on $container. Is the project running?\033[0m" >&2
+  exit 1
+fi
 
-# The following template creates the proper string for SetEnv
-# It also removes TERM= so that the proper terminal can be sent through ssh
+# Go template that builds the SetEnv string from the container's environment.
+# Entries without "=" (a variable declared but not set, like DDEV's CI) are
+# skipped, values may contain "=", and TERM is left out so that ssh sends the
+# client's own terminal.
 go_template=$(
-cat <<GO_TEMPLATE
+cat <<'GO_TEMPLATE'
 {{- range .Config.Env -}}
-  {{- \$length := len . -}}
-  {{- if ge \$length 4 -}}
-    {{- \$text := slice . 0 5 -}}
-    {{- if ne \$text "TERM=" -}}
-      {{ index (split . "=") 0 }}={{ index (split . "=") 1 | printf "%q" }}{{ " " }}
-    {{- end -}}
-  {{- else -}}
-    {{ index (split . "=") 0 }}={{ index (split . "=") 1 | printf "%q" }}{{ " " }}
+  {{- $parts := split . "=" -}}
+  {{- if and (gt (len $parts) 1) (ne (index $parts 0) "TERM") -}}
+    {{ index $parts 0 }}={{ join (slice $parts 1) "=" | printf "%q" }}{{ " " }}
   {{- end -}}
 {{- end -}}
 GO_TEMPLATE
 )
 
-setenv=$(docker inspect "ddev-${DDEV_SITENAME}-web" --format "$go_template")
+setenv=$(docker inspect "$container" --format "$go_template")
 
 config_filename=$DDEV_PROJECT
 config=$(
@@ -34,11 +37,11 @@ cat <<SSH_CONFIG
 #ddev-generated
 Host ${DDEV_HOSTNAME%%,*}
   Hostname localhost
-  Port ${port#*:}
+  Port ${port}
   StrictHostKeyChecking=no
   UserKnownHostsFile=/dev/null
   RequestTTY yes
-  SetEnv $setenv
+  SetEnv ${setenv% }
 SSH_CONFIG
 )
 
@@ -49,7 +52,7 @@ fi
 
 if [ ! -f ~/.ssh/config ] || ! grep -qxF "Include \"config.ddev.d/*\"" ~/.ssh/config ; then
   # Prepend the include at the top of the config file
-  echo -e "# Added by ddev-sshd add-on on $(date -u "+%Y-%m-%d %H:%m")\nInclude \"config.ddev.d/*\"\n\n$(cat ~/.ssh/config 2>/dev/null)" > ~/.ssh/config
+  echo -e "# Added by ddev-sshd add-on on $(date -u "+%Y-%m-%d %H:%M")\nInclude \"config.ddev.d/*\"\n\n$(cat ~/.ssh/config 2>/dev/null)" > ~/.ssh/config
 fi
 
 mkdir -p ~/.ssh/config.ddev.d
