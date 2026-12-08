@@ -13,6 +13,8 @@ RUN set -eux; \
 #
 COPY --from=pimp-my-shell-go /usr/local/go /usr/local/go
 COPY --from=pimp-my-shell-ahoy /usr/local/bin/ahoy /usr/local/bin
+COPY --from=pimp-my-shell-ahoy /opt/ahoy/ahoy.bash /usr/share/bash-completion/completions/ahoy
+COPY --from=pimp-my-shell-ahoy /opt/ahoy/ahoy.fish /usr/share/fish/vendor_completions.d/ahoy.fish
 COPY --from=pimp-my-shell-starship /usr/local/bin/starship /usr/local/bin
 COPY --from=pimp-my-shell-gum /opt/gum /usr/local/bin
 COPY --from=pimp-my-shell-gum /opt/completions/gum.bash /usr/share/bash-completion/completions/gum
@@ -49,3 +51,15 @@ COPY --from=pimp-my-shell-spacer /usr/local/bin/spacer /usr/local/bin
 COPY --from=pimp-my-shell-multitail /opt/multitail/build/multitail /usr/local/bin
 COPY --from=pimp-my-shell-tmux /opt/tmux/tmux /usr/local/bin
 COPY --from=pimp-my-shell-doctl /usr/local/bin/doctl /usr/local/bin
+COPY --from=pimp-my-shell-task /opt/task /
+COPY --from=pimp-my-shell-upterm /opt/upterm/usr/bin /usr/bin
+COPY --from=pimp-my-shell-upterm /opt/upterm/usr/share/bash-completion /usr/share/bash-completion
+COPY --from=pimp-my-shell-upterm /opt/upterm/usr/share/zsh/site-functions /usr/share/zsh/site-functions
+COPY --from=pimp-my-shell-devopsy /usr/local/bin/devopsy /usr/local/bin
+COPY --from=pimp-my-shell-devopsy /opt/devopsy/devopsy.bash /usr/share/bash-completion/completions/devopsy
+COPY --from=pimp-my-shell-devopsy /opt/devopsy/devopsy.fish /usr/share/fish/vendor_completions.d/devopsy.fish
+
+RUN upterm completion fish > /usr/share/fish/vendor_completions.d/upterm.fish
+
+# fzf and ssh fixes that need bash-completion loaded first
+COPY pimp-my-shell.bash-completion /etc/bash_completion.d/pimp-my-shell

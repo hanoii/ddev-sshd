@@ -12,12 +12,17 @@ FROM pimp-my-shell-base AS pimp-my-shell-ahoy
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-AHOY_VERSION=2.5.0
+AHOY_VERSION=3.0.2
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/x86_64/amd64}
 curl-pimp-my-shell -o /usr/local/bin/ahoy https://github.com/ahoy-cli/ahoy/releases/download/v${AHOY_VERSION}/ahoy-bin-linux-${AARCH}
 chmod +x /usr/local/bin/ahoy
+# Completions come from ahoy itself (cobra) so they follow the binary. They
+# never run a command on TAB, unlike the legacy --generate-bash-completion.
+mkdir -p /opt/ahoy
+/usr/local/bin/ahoy completion bash > /opt/ahoy/ahoy.bash
+/usr/local/bin/ahoy completion fish > /opt/ahoy/ahoy.fish
 EOF
 
 # startship
@@ -25,7 +30,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-starship
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-STARSHIP_VERSION=1.25.1
+STARSHIP_VERSION=1.28.0
 AARCH=$(uname -m)
 AARCH=${AARCH/i386/i686}
 curl-pimp-my-shell -o starship.tar.gz https://github.com/starship/starship/releases/download/v${STARSHIP_VERSION}/starship-${AARCH}-unknown-linux-musl.tar.gz
@@ -38,7 +43,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-gum
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-GUM_VERSION=0.17.0
+GUM_VERSION=2.0.2
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/i686/i386}
@@ -52,7 +57,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-fzf
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-FZF_VERSION=0.72.0
+FZF_VERSION=0.75.0
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/x86_64/amd64}
@@ -65,7 +70,7 @@ EOF
 FROM pimp-my-shell-base AS pimp-my-shell-fzfgit
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
-FZFGIT_SHA1=0f0488331a060cf45aaecb6705a2cf394fb20293
+FZFGIT_SHA1=57ef995e245923ae05721e876c42100a1896ad6c
 curl-pimp-my-shell -o fzf-git-sh.tar.gz https://github.com/junegunn/fzf-git.sh/archive/${FZFGIT_SHA1}.tar.gz
 tar -zxf fzf-git-sh.tar.gz --strip-components=1 -C /opt
 rm fzf-git-sh.tar.gz
@@ -76,7 +81,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-eza
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-EZA_VERSION=0.23.4
+EZA_VERSION=0.23.5
 curl-pimp-my-shell -o eza.tar.gz https://github.com/eza-community/eza/releases/download/v${EZA_VERSION}/eza_`uname -m`-unknown-linux-gnu.tar.gz
 curl-pimp-my-shell -o eza-completions.tar.gz https://github.com/eza-community/eza/releases/download/v${EZA_VERSION}/completions-${EZA_VERSION}.tar.gz
 tar -zxf eza.tar.gz -C /usr/local/bin
@@ -88,44 +93,31 @@ EOF
 
 # fish
 #
-# Opensuse doesn't keep older files of the fish build, so this will always use
-# the latest regardless of the fish version specified below in the
-# `apt satisfy` command. However, this allows for proper docker build cache
-# busting ensuring you always have the last version when it's updated.
+# Opensuse publishes architectures independently. This key tracks both versions
+# so either changing invalidates this RUN and installs the latest available fish
+# package for the current architecture.
 FROM pimp-my-shell-base AS pimp-my-shell-fish
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
-set -eux
-FISH_VERSION=4.6.0-1
+set -euxo pipefail
+FISH_CACHE_KEY=amd64:4.9.3-1,arm64:4.9.3-1
 DEBIAN=$(lsb_release -rs)
 echo "deb http://download.opensuse.org/repositories/shells:/fish:/release:/4/Debian_${DEBIAN}/ /" | sudo tee /etc/apt/sources.list.d/shells:fish:release:4.list
-curl-pimp-my-shell -sS https://download.opensuse.org/repositories/shells:fish:release:4/Debian_${DEBIAN}/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/shells_fish_release_4.gpg > /dev/null
+curl-pimp-my-shell -fsS https://download.opensuse.org/repositories/shells:fish:release:4/Debian_${DEBIAN}/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/shells_fish_release_4.gpg > /dev/null
 apt update
-apt -o APT::Install-Recommends=false satisfy -y "fish (>=${FISH_VERSION})"
+apt-get install -y --no-install-recommends fish
 rm -rf /var/lib/apt/lists/*
 EOF
 
-FROM pimp-my-shell-fish AS pimp-my-shell-fisher
+FROM pimp-my-shell-fish AS pimp-my-shell-fisher-plugins
 SHELL ["/bin/fish", "-c"]
 RUN <<EOF
 set fish_trace 1
 export FISHER_VERSION=4.4.8
-curl-pimp-my-shell -o fisher.tar.gz https://github.com/jorgebucaran/fisher/archive/refs/tags/$FISHER_VERSION.tar.gz
-mkdir -p /opt/fisher
-tar -xzf fisher.tar.gz --strip-components=1 -C /opt/fisher
-cp -R /opt/fisher/functions /root/.config/fish/functions
-cp -R /opt/fisher/completions /root/.config/fish/completions
-rm fisher.tar.gz
-rm -fr /opt/fisher
-EOF
-
-FROM pimp-my-shell-fisher AS pimp-my-shell-fisher-plugins
-SHELL ["/bin/fish", "-c"]
-RUN <<EOF
-set fish_trace 1
+curl-pimp-my-shell https://raw.githubusercontent.com/jorgebucaran/fisher/{$FISHER_VERSION}/functions/fisher.fish | source && fisher install jorgebucaran/fisher
 export BASS_VERSION=1.0
 fisher install edc/bass@v$BASS_VERSION
-export TIDE_VERSION=6.2.0
+export TIDE_VERSION=6.2.1
 fisher install IlanCosman/tide@v$TIDE_VERSION
 tide configure --auto --style=Classic --prompt_colors='True color' --classic_prompt_color=Light --show_time='24-hour format' --classic_prompt_separators=Angled --powerline_prompt_heads=Sharp --powerline_prompt_tails=Flat --powerline_prompt_style='One line' --prompt_spacing=Compact --icons='Many icons' --transient=Yes
 EOF
@@ -135,7 +127,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-zlua
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-ZLUA_VERSION=v1.8.25
+ZLUA_VERSION=1.8.27
 mkdir -p /opt/z.lua
 cd /opt/z.lua
 curl-pimp-my-shell -o zlua.zip https://github.com/skywind3000/z.lua/archive/refs/tags/${ZLUA_VERSION}.zip
@@ -149,7 +141,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-xterm-kitty
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-KITTY_VERSION=0.46.2
+KITTY_VERSION=0.51.1
 mkdir -p /opt/kitty
 curl-pimp-my-shell -o kitty.tar.gz https://github.com/kovidgoyal/kitty/archive/v${KITTY_VERSION}.tar.gz
 tar -zxf kitty.tar.gz --strip-components=1 -C /opt/kitty
@@ -161,7 +153,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-go
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-GO_VERSION=1.26.2
+GO_VERSION=1.27.4
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/x86_64/amd64}
@@ -187,7 +179,7 @@ FROM pimp-my-shell-go AS pimp-my-shell-go-recur
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-RECUR_VERSION=3.2.0
+RECUR_VERSION=3.3.0
 RECUR_MAJOR_VERSION=$(echo ${RECUR_VERSION} | cut -d. -f1)
 /usr/local/go/bin/go install dbohdan.com/recur/v${RECUR_MAJOR_VERSION}@v${RECUR_VERSION}
 /usr/local/go/bin/go clean -cache -modcache
@@ -200,7 +192,7 @@ RUN <<EOF
 set -eux
 apt-get update
 apt-get install -y --no-install-recommends pipx
-TTE_VERSION=0.14.2
+TTE_VERSION=0.15.0
 mkdir -p /opt/terminaltexteffects
 PIPX_HOME=/opt/terminaltexteffects PIPX_BIN_DIR=/usr/local/bin pipx install terminaltexteffects==${TTE_VERSION}
 apt-get purge -y pipx
@@ -213,7 +205,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-fd
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-FD_VERSION=10.4.2
+FD_VERSION=10.5.2
 AARCH=$(uname -m)
 AARCH=${AARCH/i386/i686}
 curl-pimp-my-shell -o fd.tar.gz https://github.com/sharkdp/fd/releases/download/v${FD_VERSION}/fd-v${FD_VERSION}-${AARCH}-unknown-linux-musl.tar.gz
@@ -226,7 +218,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-bat
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-BAT_VERSION=0.26.1
+BAT_VERSION=0.27.0
 AARCH=$(uname -m)
 AARCH=${AARCH/i386/i686}
 curl-pimp-my-shell -o bat.tar.gz https://github.com/sharkdp/bat/releases/download/v${BAT_VERSION}/bat-v${BAT_VERSION}-${AARCH}-unknown-linux-musl.tar.gz
@@ -239,7 +231,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-rust
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-RUST_VERSION=1.95.0
+RUST_VERSION=1.100.1
 curl-pimp-my-shell -sS https://sh.rustup.rs/ | sh -s -- --profile minimal --default-toolchain=${RUST_VERSION} -y
 EOF
 
@@ -248,7 +240,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-lazygit
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-LAZYGIT_VERSION=0.61.1
+LAZYGIT_VERSION=0.67.0
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/i386/32-bit}
@@ -263,7 +255,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-ov
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-OV_VERSION=0.52.0
+OV_VERSION=0.55.0
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/x86_64/amd64}
@@ -279,7 +271,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-bun
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-BUN_VERSION=1.3.13
+BUN_VERSION=1.4.5
 curl-pimp-my-shell -sS https://bun.sh/install | bash -s "bun-v${BUN_VERSION}"
 cd /root/.bun/bin
 ln -fs bun bunx
@@ -290,7 +282,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-gh
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-GH_VERSION=2.92.0
+GH_VERSION=2.106.1
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/x86_64/amd64}
@@ -306,7 +298,7 @@ FROM pimp-my-shell-base AS pimp-my-shell-delta
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-DELTA_VERSION=0.19.2
+DELTA_VERSION=0.23.0
 AARCH=$(uname -m)
 curl-pimp-my-shell -o delta.tar.gz https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-${AARCH}-unknown-linux-gnu.tar.gz
 tar -zxf delta.tar.gz --strip-components=1 -C /opt
@@ -333,7 +325,7 @@ RUN <<EOF
 set -eux
 apt-get update
 apt-get install -y --no-install-recommends build-essential cmake libncurses-dev ninja-build
-MULTITAIL_SHA1=3ebfb5baaced698a50df6ed02485cab41ae432f7
+MULTITAIL_SHA1=1bf273ec425a047d278023d6c197a939243a9eb3
 mkdir -p /opt/multitail
 cd /opt/multitail
 curl-pimp-my-shell -o multitail.tar.gz "https://github.com/folkertvanheusden/multitail/tarball/${MULTITAIL_SHA1}"
@@ -351,7 +343,7 @@ RUN <<EOF
 set -eux
 apt-get update
 apt-get install -y --no-install-recommends libevent-dev ncurses-dev build-essential bison pkg-config
-TMUX_VERSION=3.6a
+TMUX_VERSION=3.8
 mkdir -p /opt/tmux
 cd /opt/tmux
 curl-pimp-my-shell -o tmux.tar.gz "https://github.com/tmux/tmux/releases/download/${TMUX_VERSION}/tmux-${TMUX_VERSION}.tar.gz"
@@ -368,11 +360,57 @@ FROM pimp-my-shell-base AS pimp-my-shell-doctl
 SHELL ["/bin/bash", "-c"]
 RUN <<EOF
 set -eux
-DOCTL_VERSION=1.157.0
+DOCTL_VERSION=2.14.0
 AARCH=$(uname -m)
 AARCH=${AARCH/aarch64/arm64}
 AARCH=${AARCH/x86_64/amd64}
 curl-pimp-my-shell -o doctl.tar.gz https://github.com/digitalocean/doctl/releases/download/v${DOCTL_VERSION}/doctl-${DOCTL_VERSION}-linux-${AARCH}.tar.gz
 tar -zxf doctl.tar.gz -C /usr/local/bin;
 rm doctl.tar.gz
+EOF
+
+# taskfile.dev
+FROM pimp-my-shell-base AS pimp-my-shell-task
+SHELL ["/bin/bash", "-c"]
+RUN <<EOF
+set -eux
+TASK_VERSION=3.55.0
+AARCH=$(uname -m)
+AARCH=${AARCH/aarch64/arm64}
+AARCH=${AARCH/x86_64/amd64}
+curl-pimp-my-shell -o task.deb https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_${TASK_VERSION}_linux_${AARCH}.deb
+dpkg-deb -x task.deb /opt/task
+rm task.deb
+EOF
+
+# upterm
+FROM pimp-my-shell-base AS pimp-my-shell-upterm
+SHELL ["/bin/bash", "-c"]
+RUN <<EOF
+set -eux
+UPTERM_VERSION=0.41.1
+AARCH=$(uname -m)
+AARCH=${AARCH/aarch64/arm64}
+AARCH=${AARCH/x86_64/amd64}
+curl-pimp-my-shell -o upterm.deb https://github.com/owenthereal/upterm/releases/download/v${UPTERM_VERSION}/upterm_linux_${AARCH}.deb
+dpkg-deb -x upterm.deb /opt/upterm
+rm upterm.deb
+EOF
+
+# devopsy
+FROM pimp-my-shell-base AS pimp-my-shell-devopsy
+SHELL ["/bin/bash", "-c"]
+RUN <<EOF
+set -eux
+DEVOPSY_VERSION=0.86.0
+AARCH=$(uname -m)
+AARCH=${AARCH/aarch64/arm64}
+AARCH=${AARCH/x86_64/amd64}
+curl-pimp-my-shell -o devopsy.tar.gz https://github.com/hanoii/devopsy-cli/releases/download/v${DEVOPSY_VERSION}/devopsy_linux_${AARCH}.tar.gz
+tar -zxf devopsy.tar.gz -C /usr/local/bin devopsy
+rm devopsy.tar.gz
+# The scripts ask devopsy at every Tab, so they follow the binary.
+mkdir -p /opt/devopsy
+/usr/local/bin/devopsy --completion bash > /opt/devopsy/devopsy.bash
+/usr/local/bin/devopsy --completion fish > /opt/devopsy/devopsy.fish
 EOF
