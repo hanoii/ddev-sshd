@@ -37,8 +37,8 @@ there yet. If you remove `#ddev-generated` from the project's file, it is not
 overwritten anymore.
 
 As the port changes on each restart, the command has to run again after each
-start. You can test it, and if you are happy with what it does, add it to a
-post-start hook on your `config.yaml`:
+start. You can test it, and if you are happy with what it does, you can add it
+to a post-start hook in your project's `.ddev/config.yaml`:
 
 ```yaml
 hooks:

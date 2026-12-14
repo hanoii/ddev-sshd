@@ -1,4 +1,11 @@
 #ddev-generated
+# This add-on ships `ddev sshd:config`, which writes to your ~/.ssh/config so
+# you can `ssh <project>.ddev.site`. Try `ddev sshd:config --dry-run` and, if
+# you are happy with it, you can add it to your project's .ddev/config.yaml:
+#
+# hooks:
+#   post-start:
+#     - exec-host: ddev sshd:config
 webimage_extra_packages: [ssh]
 web_extra_daemons:
   - name: "ssh"
