@@ -6,6 +6,7 @@
 <!-- toc -->
 
 - [What is ddev-sshd?](#what-is-ddev-sshd)
+- [Installation](#installation)
 - [Usage](#usage)
 - [Known issues](#known-issues)
 - [Install the dev version](#install-the-dev-version)
@@ -23,6 +24,13 @@ to add the keys.
 
 The exposed host port will change on each restart, you can look for it on
 `ddev describe`.
+
+## Installation
+
+```sh
+ddev add-on get hanoii/ddev-sshd
+ddev restart
+```
 
 ## Usage
 
