@@ -37,7 +37,8 @@ ddev restart
 This add-on comes with a `ddev sshd:config` command that modifies your local ssh
 configuration so that you can `ssh <project>.ddev.site` (the project's first
 hostname). An ssh session starts in the project root, with the web container's
-environment variables, much like `ddev ssh`.
+environment variables, much like `ddev ssh`. Those are loaded inside the
+container when the session starts, so they never end up in your `~/.ssh`.
 
 It writes the project's settings to `~/.ssh/config.ddev.d/<project>`, and adds
 `Include "config.ddev.d/*"` at the top of your `~/.ssh/config` if it is not

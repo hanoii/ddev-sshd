@@ -14,23 +14,9 @@ if [ -z "$port" ]; then
   exit 1
 fi
 
-# Go template that builds the SetEnv string from the container's environment.
-# Entries without "=" (a variable declared but not set, like DDEV's CI) are
-# skipped, values may contain "=", and TERM is left out so that ssh sends the
-# client's own terminal.
-go_template=$(
-cat <<'GO_TEMPLATE'
-{{- range .Config.Env -}}
-  {{- $parts := split . "=" -}}
-  {{- if and (gt (len $parts) 1) (ne (index $parts 0) "TERM") -}}
-    {{ index $parts 0 }}={{ join (slice $parts 1) "=" | printf "%q" }}{{ " " }}
-  {{- end -}}
-{{- end -}}
-GO_TEMPLATE
-)
-
-setenv=$(docker inspect "$container" --format "$go_template")
-
+# The container's environment is not sent from here with SetEnv: it may hold
+# secrets (API keys, tokens from web_environment) that do not belong in
+# ~/.ssh. The ssh session loads it inside the container, see .bashrc.sshd.
 host=${DDEV_HOSTNAME%%,*}
 config_file=config.ddev.d/$DDEV_PROJECT
 config=$(
@@ -42,7 +28,6 @@ Host ${host}
   StrictHostKeyChecking=no
   UserKnownHostsFile=/dev/null
   RequestTTY yes
-  SetEnv ${setenv% }
 SSH_CONFIG
 )
 
