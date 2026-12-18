@@ -73,19 +73,30 @@ fi
 
 # starship prompt
 function set_win_title(){
-  if [[ $@ == *"starship_precmd"* ]]; then
-    return
-  fi
-  if [[ $@ == *"__fzf_"* ]]; then
-    return
-  fi
   # Shortening $PWD
   # /var/www/html -> /v/w/html
   local short_pwd=$(echo "$PWD" | sed 's/\([^\/]\)[^\/]*\//\1\//g')
   echo -ne "\033]0;$@$PIMP_MY_SHELL_TITLE_PREFIX$DDEV_PROJECT/ddev: $short_pwd\007"
 }
-starship_precmd_user_func="set_win_title"
-trap "set_win_title \"\${BASH_COMMAND} - \"" DEBUG
+# The DEBUG trap runs before every simple command, including the rest of the
+# shell's startup files and PROMPT_COMMAND, so the title only shows the first
+# command typed at a prompt: drawing the prompt arms it, that command disarms it.
+# Prompt hooks (starship, z.lua) and fzf key bindings leave it armed.
+__pms_title_armed=
+function __pms_title_preexec(){
+  [[ -n $__pms_title_armed ]] || return
+  case $BASH_COMMAND in
+    starship_precmd*|_zlua_precmd*|__fzf_*) return ;;
+  esac
+  __pms_title_armed=
+  set_win_title "${BASH_COMMAND} - "
+}
+function __pms_title_precmd(){
+  set_win_title
+  __pms_title_armed=1
+}
+starship_precmd_user_func="__pms_title_precmd"
+trap __pms_title_preexec DEBUG
 eval "$(starship init bash)"
 
 # eza aliases to ls
