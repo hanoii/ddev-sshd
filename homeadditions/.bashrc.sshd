@@ -1,6 +1,20 @@
 #ddev-generated
 
 if [ -n "$SSH_CLIENT" ] || [ -n "$SSH_TTY" ]; then
+  # Load the web container's environment (DDEV_*, PATH, web_environment...),
+  # saved by the post-start hook, once per session. TERM, the window size and
+  # the SSH_* variables of this session are kept, as is a forwarded agent.
+  if [ -z "$DDEV_SSHD_ENV_LOADED" ] && [ -r ~/.ddev-sshd-environ ]; then
+    while IFS= read -r -d '' var; do
+      case "${var%%=*}" in
+        TERM|COLUMNS|LINES|SSH_CLIENT|SSH_CONNECTION|SSH_TTY|SSH_ORIGINAL_COMMAND|_) ;;
+        SSH_AUTH_SOCK) [ -z "$SSH_AUTH_SOCK" ] && export "$var" ;;
+        *) [[ $var == *=* ]] && export "$var" ;;
+      esac
+    done < ~/.ddev-sshd-environ
+    export DDEV_SSHD_ENV_LOADED=1
+  fi
+
   cd /var/www/html
 
   # This sets up path and other ddev goodies close to 'ddev ssh' and

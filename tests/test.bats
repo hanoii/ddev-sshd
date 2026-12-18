@@ -32,7 +32,8 @@ setup() {
   export DDEV_NO_INSTRUMENTATION=true
   ddev delete -Oy "${PROJNAME}" >/dev/null 2>&1 || true
   cd "${TESTDIR}"
-  run ddev config --project-name="${PROJNAME}" --project-tld=ddev.site
+  run ddev config --project-name="${PROJNAME}" --project-tld=ddev.site \
+    --web-environment-add=DDEV_SSHD_TEST_SECRET=not-in-ssh-config
   assert_success
   run ddev start -y
   assert_success
@@ -59,8 +60,7 @@ sshd_config_checks() {
   refute_output --partial "error"
   assert_line "Host ${PROJNAME}.ddev.site"
   assert_line "  Port ${port}"
-  assert_output --regexp "SetEnv .*DDEV_PROJECT=\"${PROJNAME}\""
-  refute_output --regexp "SetEnv .*TERM="
+  refute_output --partial "SetEnv"
 }
 
 # The full flow, without touching the host's own ~/.ssh or ssh agent: a
@@ -108,9 +108,11 @@ ssh_checks() {
 
   run env -u SSH_AUTH_SOCK ssh -F "${home}/.ssh/config.ddev.d/${PROJNAME}" \
     -i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes -o RequestTTY=no -o LogLevel=ERROR \
-    "${PROJNAME}.ddev.site" 'echo "${DDEV_PROJECT}:$(pwd)"'
+    "${PROJNAME}.ddev.site" 'echo "${DDEV_PROJECT}:$(pwd):${DDEV_SSHD_TEST_SECRET}"'
   assert_success
-  assert_output "${PROJNAME}:/var/www/html"
+  assert_output "${PROJNAME}:/var/www/html:not-in-ssh-config"
+  run grep -F "not-in-ssh-config" "${home}/.ssh/config.ddev.d/${PROJNAME}"
+  assert_failure
 }
 
 teardown() {

@@ -20,4 +20,10 @@ hooks:
     - exec: |
         timeout 30 sh -c 'until [ -S /var/run/supervisor/supervisor.sock ] && ! pgrep -f "^bash /start.sh" >/dev/null; do sleep 1; done'
         supervisorctl status webextradaemons:ssh >/dev/null || supervisorctl start webextradaemons:ssh
+    # Save the container's environment for ssh sessions, which start with an
+    # almost empty one and cannot read /proc/1/environ. It stays inside the
+    # container, readable only by its user. See .bashrc.sshd.
+    - exec: |
+        umask 077
+        cat /proc/1/environ > ~/.ddev-sshd-environ.tmp && mv ~/.ddev-sshd-environ.tmp ~/.ddev-sshd-environ
     - exec-host: ddev sshd:keys
